@@ -1,0 +1,163 @@
+version: '3.8'
+
+services:
+  # ===================
+  # API Gateway
+  # ===================
+  api-gateway:
+    build: ./api-gateway
+    container_name: shop-gateway
+    ports:
+      - "3000:3000"  # پورت host:container
+    environment:
+      - NODE_ENV=production
+      - AUTH_SERVICE_URL=http://auth-service:3001
+      - PRODUCT_SERVICE_URL=http://product-service:3002
+      - CART_SERVICE_URL=http://cart-service:3003
+    depends_on:
+      - auth-service
+      - product-service
+      - cart-service
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # ===================
+  # Auth Service
+  # ===================
+  auth-service:
+    build: ./services/auth
+    container_name: shop-auth
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - JWT_SECRET=mysupersecretkey123
+      - MONGO_URI=mongodb://auth-mongo:27017/authdb
+    depends_on:
+      - auth-mongo
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # ===================
+  # Product Service  
+  # ===================
+  product-service:
+    build: ./services/product
+    container_name: shop-product
+    ports:
+      - "3002:3002"
+    environment:
+      - NODE_ENV=production
+      - MONGO_URI=mongodb://product-mongo:27017/productdb
+    depends_on:
+      - product-mongo
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # ===================
+  # Cart Service
+  # ===================
+  cart-service:
+    build: ./services/cart
+    container_name: shop-cart
+    ports:
+      - "3003:3003"
+    environment:
+      - NODE_ENV=production
+      - REDIS_URL=redis://cart-redis:6379
+      - PRODUCT_SERVICE_URL=http://product-service:3002
+    depends_on:
+      - cart-redis
+      - product-service
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # ===================
+  # Databases
+  # ===================
+  
+  # MongoDB برای Auth Service
+  auth-mongo:
+    image: mongo:6
+    container_name: shop-auth-db
+    volumes:
+      - auth-data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=authdb
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # MongoDB برای Product Service  
+  product-mongo:
+    image: mongo:6
+    container_name: shop-product-db
+    volumes:
+      - product-data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=productdb
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # Redis برای Cart Service
+  cart-redis:
+    image: redis:7-alpine
+    container_name: shop-cart-cache
+    volumes:
+      - cart-data:/data
+    networks:
+      - shop-network
+    restart: unless-stopped
+
+  # ===================
+  # Monitoring (اختیاری)
+  # ===================
+  
+  # Mongo Express - رابط گرافیکی برای MongoDB
+  mongo-express:
+    image: mongo-express
+    container_name: shop-mongo-ui
+    ports:
+      - "8081:8081"
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=product-mongo
+      - ME_CONFIG_BASICAUTH_USERNAME=admin
+      - ME_CONFIG_BASICAUTH_PASSWORD=admin123
+    networks:
+      - shop-network
+    depends_on:
+      - product-mongo
+      - auth-mongo
+
+  # Redis Commander - رابط گرافیکی برای Redis
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: shop-redis-ui
+    ports:
+      - "8082:8081"
+    environment:
+      - REDIS_HOSTS=local:cart-redis:6379
+    networks:
+      - shop-network
+    depends_on:
+      - cart-redis
+
+# ===================
+# Networks
+# ===================
+networks:
+  shop-network:
+    driver: bridge
+
+# ===================
+# Volumes
+# ===================
+volumes:
+  auth-data:
+  product-data:
+  cart-data:

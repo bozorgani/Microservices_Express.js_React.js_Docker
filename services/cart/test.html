@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <title>تست Cart Service</title>
+    <style>
+        body {
+            font-family: Tahoma, Arial;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .section {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button.danger {
+            background: #f44336;
+        }
+        button.danger:hover {
+            background: #da190b;
+        }
+        .cart-item {
+            background: #f9f9f9;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .product-card {
+            background: #f0f0f0;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .price {
+            color: #4CAF50;
+            font-weight: bold;
+            font-size: 18px;
+        }
+        #userId {
+            padding: 8px;
+            margin: 10px 0;
+            width: 200px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .stats {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🛒 تست Cart Service</h1>
+    
+    <div>
+        <label>شناسه کاربر: </label>
+        <input type="text" id="userId" value="user123" placeholder="شناسه کاربر">
+    </div>
+    
+    <div class="container">
+        <!-- بخش محصولات -->
+        <div class="section">
+            <h2>📦 محصولات فروشگاه</h2>
+            <button onclick="loadProducts()">بارگذاری محصولات</button>
+            <div id="products"></div>
+        </div>
+        
+        <!-- بخش سبد خرید -->
+        <div class="section">
+            <h2>🛒 سبد خرید شما</h2>
+            <button onclick="getCart()">نمایش سبد</button>
+            <button onclick="clearCart()" class="danger">خالی کردن سبد</button>
+            <button onclick="checkout()">محاسبه صورتحساب</button>
+            <div id="cart"></div>
+            <div id="checkout"></div>
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>📊 آمار کلی</h2>
+        <button onclick="getStats()">دریافت آمار</button>
+        <div id="stats"></div>
+    </div>
+
+    <script>
+        const PRODUCT_API = 'http://localhost:3002';
+        const CART_API = 'http://localhost:3003';
+        
+        // دریافت محصولات از Product Service
+        async function loadProducts() {
+            try {
+                const response = await fetch(`${PRODUCT_API}/products`);
+                const data = await response.json();
+                
+                const html = data.products.map(product => `
+                    <div class="product-card">
+                        <h4>${product.name}</h4>
+                        <p>${product.description}</p>
+                        <div class="price">${product.price.toLocaleString('fa-IR')} تومان</div>
+                        <p>موجودی: ${product.stock} عدد</p>
+                        <button onclick="addToCart('${product.id}', 1)">
+                            اضافه به سبد
+                        </button>
+                        <button onclick="addToCart('${product.id}', 2)">
+                            +2 عدد
+                        </button>
+                    </div>
+                `).join('');
+                
+                document.getElementById('products').innerHTML = html;
+            } catch (error) {
+                alert('خطا در دریافت محصولات: ' + error.message);
+            }
+        }
+        
+        // اضافه کردن به سبد خرید
+        async function addToCart(productId, quantity) {
+            const userId = document.getElementById('userId').value;
+            
+            try {
+                const response = await fetch(`${CART_API}/cart/${userId}/add`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        productId: productId,
+                        quantity: quantity
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert('✅ محصول به سبد اضافه شد');
+                    getCart();
+                } else {
+                    alert('❌ ' + data.message);
+                }
+            } catch (error) {
+                alert('خطا: ' + error.message);
+            }
+        }
+        
+        // نمایش سبد خرید
+        async function getCart() {
+            const userId = document.getElementById('userId').value;
+            
+            try {
+                const response = await fetch(`${CART_API}/cart/${userId}`);
+                const data = await response.json();
+                
+                if (data.cart.items.length === 0) {
+                    document.getElementById('cart').innerHTML = 
+                        '<p>سبد خرید شما خالی است</p>';
+                    return;
+                }
+                
+                const html = `
+                    <div class="stats">
+                        <strong>تعداد کل آیتم‌ها:</strong> ${data.cart.totalItems}<br>
+                        <strong>مجموع قیمت:</strong> 
+                        <span class="price">${data.cart.totalPrice.toLocaleString('fa-IR')} تومان</span>
+                    </div>
+                    ${data.cart.items.map(item => `
+                        <div class="cart-item">
+                            <div>
+                                <strong>${item.name}</strong><br>
+                                ${item.quantity} عدد × ${item.price.toLocaleString('fa-IR')} تومان
+                            </div>
+                            <div>
+                                <span class="price">${item.subtotal.toLocaleString('fa-IR')} تومان</span>
+                                <button onclick="removeFromCart('${item.productId}')" class="danger">
+                                    حذف
+                                </button>
+                            </div>
+                        </div>
+                    `).join('')}
+                `;
+                
+                document.getElementById('cart').innerHTML = html;
+            } catch (error) {
+                alert('خطا: ' + error.message);
+            }
+        }
+        
+        // حذف از سبد
+        async function removeFromCart(productId) {
+            const userId = document.getElementById('userId').value;
+            
+            try {
+                const response = await fetch(`${CART_API}/cart/${userId}/item/${productId}`, {
+                    method: 'DELETE'
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    getCart();
+                }
+            } catch (error) {
+                alert('خطا: ' + error.message);
+            }
+        }
+        
+        // خالی کردن سبد
+        async function clearCart() {
+            const userId = document.getElementById('userId').value;
+            
+            if (!confirm('آیا مطمئن هستید؟')) return;
+            
+            try {
+                const response = await fetch(`${CART_API}/cart/${userId}/clear`, {
+                    method: 'DELETE'
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    alert('سبد خرید خالی شد');
+                    getCart();
+                }
+            } catch (error) {
+                alert('خطا: ' + error.message);
+            }
+        }
+        
+        // محاسبه صورتحساب
+        async function checkout() {
+            const userId = document.getElementById('userId').value;
+            const coupon = prompt('کد تخفیف دارید؟ (DISCOUNT10 یا DISCOUNT20)');
+            
+            try {
+                const url = coupon 
+                    ? `${CART_API}/cart/${userId}/checkout?coupon=${coupon}`
+                    : `${CART_API}/cart/${userId}/checkout`;
+                    
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (!data.success) {
+                    alert(data.message);
+                    return;
+                }
+                
+                const checkout = data.checkout;
+                const html = `
+                    <div class="stats">
+                        <h3>💳 صورتحساب نهایی</h3>
+                        <p>جمع کل: ${checkout.subtotal.toLocaleString('fa-IR')} تومان</p>
+                        <p>تخفیف: ${checkout.discount.toLocaleString('fa-IR')} تومان</p>
+                        <p>هزینه ارسال: ${checkout.shippingCost.toLocaleString('fa-IR')} تومان</p>
+                        <hr>
+                        <p class="price">
+                            مبلغ قابل پرداخت: ${checkout.total.toLocaleString('fa-IR')} تومان
+                        </p>
+                    </div>
+                `;
+                
+                document.getElementById('checkout').innerHTML = html;
+            } catch (error) {
+                alert('خطا: ' + error.message);
+            }
+        }
+        
+        // آمار کلی
+        async function getStats() {
+            try {
+                const response = await fetch(`${CART_API}/carts/stats`);
+                const data = await response.json();
+                
+                const html = `
+                    <p>تعداد کل سبدها: ${data.stats.totalCarts}</p>
+                    <p>سبدهای فعال: ${data.stats.activeCarts}</p>
+                    <p>مجموع درآمد: ${data.stats.totalRevenue.toLocaleString('fa-IR')} تومان</p>
+                    <hr>
+                    <h4>لیست سبدها:</h4>
+                    ${data.stats.cartsList.map(cart => `
+                        <div>
+                            کاربر ${cart.userId}: 
+                            ${cart.itemsCount} آیتم - 
+                            ${cart.totalPrice.toLocaleString('fa-IR')} تومان
+                        </div>
+                    `).join('')}
+                `;
+                
+                document.getElementById('stats').innerHTML = html;
+            } catch (error) {
+                alert('خطا: ' + error.message);
+            }
+        }
+        
+        // بارگذاری اولیه
+        loadProducts();
+        getCart();
+    </script>
+</body>
+</html>

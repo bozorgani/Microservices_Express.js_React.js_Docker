@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <title>تست API Gateway</title>
+    <style>
+        body {
+            font-family: Tahoma, Arial;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1 {
+            margin: 0;
+            color: #333;
+        }
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            margin: 0 5px;
+        }
+        .status.healthy {
+            background: #4caf50;
+            color: white;
+        }
+        .status.unhealthy {
+            background: #f44336;
+            color: white;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .card h2 {
+            margin-top: 0;
+            color: #667eea;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            transition: all 0.3s;
+        }
+        button:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+        }
+        .result {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        .endpoint {
+            background: #e3f2fd;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-family: monospace;
+            display: inline-block;
+            margin: 2px;
+        }
+        .health-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .health-item {
+            background: #f0f0f0;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+        }
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🌐 API Gateway تست سیستم</h1>
+        <p>
+            Gateway URL: <span class="endpoint">http://localhost:3000</span>
+            <button onclick="checkHealth()">🏥 بررسی سلامت</button>
+        </p>
+        <div id="health-status"></div>
+    </div>
+
+    <div class="container">
+        <!-- Gateway Info -->
+        <div class="card">
+            <h2>📊 اطلاعات Gateway</h2>
+            <button onclick="getGatewayInfo()">دریافت اطلاعات</button>
+            <div id="gateway-info" class="result"></div>
+        </div>
+
+        <!-- Auth Tests -->
+        <div class="card">
+            <h2>🔐 تست Authentication</h2>
+            <button onclick="testLogin()">ورود</button>
+            <button onclick="testRegister()">ثبت نام</button>
+            <button onclick="testVerify()">بررسی توکن</button>
+            <div id="auth-result" class="result"></div>
+        </div>
+
+        <!-- Product Tests -->
+        <div class="card">
+            <h2>📦 تست Products</h2>
+            <button onclick="getProducts()">لیست محصولات</button>
+            <button onclick="getProduct()">محصول خاص</button>
+            <button onclick="searchProducts()">جستجو</button>
+            <button onclick="addProduct()">افزودن محصول</button>
+            <div id="product-result" class="result"></div>
+        </div>
+
+        <!-- Cart Tests -->
+        <div class="card">
+            <h2>🛒 تست Cart</h2>
+            <button onclick="getCart()">نمایش سبد</button>
+            <button onclick="addToCart()">افزودن به سبد</button>
+            <button onclick="checkout()">صورتحساب</button>
+            <div id="cart-result" class="result"></div>
+        </div>
+
+        <!-- Rate Limit Test -->
+        <div class="card">
+            <h2>⚡ تست Rate Limiting</h2>
+            <button onclick="testRateLimit()">ارسال 10 درخواست سریع</button>
+            <div id="rate-result" class="result"></div>
+        </div>
+
+        <!-- Monitoring -->
+        <div class="card">
+            <h2>📈 مانیتورینگ</h2>
+            <button onclick="startMonitoring()">شروع مانیتورینگ</button>
+            <button onclick="stopMonitoring()">توقف</button>
+            <div id="monitoring" class="result"></div>
+        </div>
+    </div>
+
+    <script>
+        const GATEWAY_URL = 'http://localhost:3000';
+        let monitoringInterval = null;
+        let token = null;
+
+        // بررسی سلامت سیستم
+        async function checkHealth() {
+            const statusEl = document.getElementById('health-status');
+            statusEl.innerHTML = '<div class="loader"></div> در حال بررسی...';
+            
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/health`);
+                const data = await response.json();
+                
+                let html = '<div class="health-grid">';
+                for (const [service, status] of Object.entries(data.services)) {
+                    const isHealthy = status.status === 'healthy';
+                    html += `
+                        <div class="health-item">
+                            <strong>${service}</strong><br>
+                            <span class="status ${isHealthy ? 'healthy' : 'unhealthy'}">
+                                ${isHealthy ? '✓ سالم' : '✗ قطع'}
+                            </span>
+                        </div>
+                    `;
+                }
+                html += '</div>';
+                
+                statusEl.innerHTML = html;
+            } catch (error) {
+                statusEl.innerHTML = `<span class="status unhealthy">Gateway قطع است</span>`;
+            }
+        }
+
+        // اطلاعات Gateway
+        async function getGatewayInfo() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/`);
+                const data = await response.json();
+                
+                document.getElementById('gateway-info').innerHTML = `
+                    <strong>سرویس:</strong> ${data.service}<br>
+                    <strong>نسخه:</strong> ${data.version}<br>
+                    <strong>Endpoints:</strong><br>
+                    ${Object.entries(data.endpoints).map(([key, value]) => 
+                        `<span class="endpoint">${value}</span>`
+                    ).join(' ')}
+                    <br><br>
+                    <strong>سرویس‌های متصل:</strong><br>
+                    ${data.services.map(s => 
+                        `• ${s.name}: ${s.status}`
+                    ).join('<br>')}
+                `;
+            } catch (error) {
+                document.getElementById('gateway-info').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        // تست Login
+        async function testLogin() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: 'test@test.com',
+                        password: '1234'
+                    })
+                });
+                const data = await response.json();
+                
+                if (data.token) {
+                    token = data.token;
+                    document.getElementById('auth-result').innerHTML = 
+                        `✅ ورود موفق<br>توکن: ${token.substring(0, 20)}...`;
+                } else {
+                    document.getElementById('auth-result').innerHTML = 
+                        `❌ ورود ناموفق`;
+                }
+            } catch (error) {
+                document.getElementById('auth-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        // تست Products
+        async function getProducts() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/products`);
+                const data = await response.json();
+                
+                document.getElementById('product-result').innerHTML = `
+                    ✅ ${data.count} محصول دریافت شد<br>
+                    ${data.products.map(p => 
+                        `• ${p.name} - ${p.price.toLocaleString()} تومان`
+                    ).join('<br>')}
+                `;
+            } catch (error) {
+                document.getElementById('product-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        // تست Cart
+        async function getCart() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/cart/testuser`);
+                const data = await response.json();
+                
+                document.getElementById('cart-result').innerHTML = `
+                    ✅ سبد خرید:<br>
+                    تعداد آیتم: ${data.cart.totalItems}<br>
+                    مجموع: ${data.cart.totalPrice.toLocaleString()} تومان
+                `;
+            } catch (error) {
+                document.getElementById('cart-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        // تست Rate Limiting
+        async function testRateLimit() {
+            const resultEl = document.getElementById('rate-result');
+            resultEl.innerHTML = 'در حال ارسال درخواست‌ها...';
+            
+            let successCount = 0;
+            let blockedCount = 0;
+            
+            for (let i = 0; i < 10; i++) {
+                try {
+                    const response = await fetch(`${GATEWAY_URL}/api/products`);
+                    if (response.ok) {
+                        successCount++;
+                    } else if (response.status === 429) {
+                        blockedCount++;
+                    }
+                } catch (error) {
+                    console.error(error);
+                }
+            }
+            
+            resultEl.innerHTML = `
+                نتیجه تست Rate Limiting:<br>
+                ✅ موفق: ${successCount}<br>
+                🚫 مسدود شده: ${blockedCount}<br>
+                ${blockedCount > 0 ? '⚠️ Rate Limiting فعال است!' : ''}
+            `;
+        }
+
+        // مانیتورینگ
+        async function startMonitoring() {
+            if (monitoringInterval) return;
+            
+            const monitor = async () => {
+                const start = Date.now();
+                try {
+                    const response = await fetch(`${GATEWAY_URL}/api/health`);
+                    const responseTime = Date.now() - start;
+                    const data = await response.json();
+                    
+                    const monEl = document.getElementById('monitoring');
+                    const time = new Date().toLocaleTimeString('fa-IR');
+                    
+                    monEl.innerHTML = `
+                        <strong>زمان:</strong> ${time}<br>
+                        <strong>Response Time:</strong> ${responseTime}ms<br>
+                        <strong>وضعیت سرویس‌ها:</strong><br>
+                        ${Object.entries(data.services).map(([name, info]) => 
+                            `• ${name}: ${info.status}`
+                        ).join('<br>')}
+                    `;
+                } catch (error) {
+                    document.getElementById('monitoring').innerHTML = 
+                        `❌ Gateway در دسترس نیست`;
+                }
+            };
+            
+            monitor();
+            monitoringInterval = setInterval(monitor, 2000);
+        }
+
+        function stopMonitoring() {
+            if (monitoringInterval) {
+                clearInterval(monitoringInterval);
+                monitoringInterval = null;
+                document.getElementById('monitoring').innerHTML = 'مانیتورینگ متوقف شد';
+            }
+        }
+
+        // تست‌های اضافی
+        async function testRegister() {
+            const email = `user${Date.now()}@test.com`;
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: email,
+                        password: '1234',
+                        name: 'Test User'
+                    })
+                });
+                const data = await response.json();
+                document.getElementById('auth-result').innerHTML = 
+                    `✅ ثبت نام ${email} انجام شد`;
+            } catch (error) {
+                document.getElementById('auth-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        async function testVerify() {
+            if (!token) {
+                document.getElementById('auth-result').innerHTML = 
+                    '⚠️ ابتدا وارد شوید';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/auth/verify`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await response.json();
+                document.getElementById('auth-result').innerHTML = 
+                    `توکن ${data.valid ? '✅ معتبر' : '❌ نامعتبر'} است`;
+            } catch (error) {
+                document.getElementById('auth-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        async function getProduct() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/products/1`);
+                const data = await response.json();
+                document.getElementById('product-result').innerHTML = `
+                    <strong>محصول:</strong> ${data.product.name}<br>
+                    <strong>قیمت:</strong> ${data.product.price.toLocaleString()} تومان<br>
+                    <strong>موجودی:</strong> ${data.product.stock}
+                `;
+            } catch (error) {
+                document.getElementById('product-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        async function searchProducts() {
+            const query = prompt('جستجو:');
+            if (!query) return;
+            
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/search?q=${query}`);
+                const data = await response.json();
+                document.getElementById('product-result').innerHTML = 
+                    `🔍 ${data.count} محصول یافت شد`;
+            } catch (error) {
+                document.getElementById('product-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        async function addProduct() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/products`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        name: 'محصول تست',
+                        price: 100000,
+                        description: 'توضیحات',
+                        category: 'test',
+                        stock: 10
+                    })
+                });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('product-result').innerHTML = 
+                        `✅ محصول اضافه شد`;
+                } else {
+                    document.getElementById('product-result').innerHTML = 
+                        `❌ ${data.message}`;
+                }
+            } catch (error) {
+                document.getElementById('product-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        async function addToCart() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/cart/testuser/add`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        productId: '1',
+                        quantity: 1
+                    })
+                });
+                const data = await response.json();
+                document.getElementById('cart-result').innerHTML = 
+                    `✅ محصول به سبد اضافه شد`;
+            } catch (error) {
+                document.getElementById('cart-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        async function checkout() {
+            try {
+                const response = await fetch(`${GATEWAY_URL}/api/cart/testuser/checkout`);
+                const data = await response.json();
+                
+                if (data.checkout) {
+                    document.getElementById('cart-result').innerHTML = `
+                        💳 صورتحساب:<br>
+                        جمع: ${data.checkout.subtotal.toLocaleString()} تومان<br>
+                        تخفیف: ${data.checkout.discount.toLocaleString()} تومان<br>
+                        ارسال: ${data.checkout.shippingCost.toLocaleString()} تومان<br>
+                        <strong>کل: ${data.checkout.total.toLocaleString()} تومان</strong>
+                    `;
+                } else {
+                    document.getElementById('cart-result').innerHTML = 
+                        `⚠️ ${data.message}`;
+                }
+            } catch (error) {
+                document.getElementById('cart-result').innerHTML = 
+                    `❌ خطا: ${error.message}`;
+            }
+        }
+
+        // بررسی اولیه
+        checkHealth();
+        getGatewayInfo();
+    </script>
+</body>
+</html>
